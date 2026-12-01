@@ -1,0 +1,187 @@
+1. Creating database:-
+
+CREATE DATABASE library;
+
+2.  Write all CREATE TABLE statements with proper keys and constraints.
+
+CREATE TABLE authors (
+    author_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    author_name VARCHAR(120) NOT NULL,
+    country VARCHAR(80)
+);
+
+CREATE TABLE books (
+    book_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    isbn VARCHAR(20) UNIQUE,
+    category VARCHAR(80),
+    publication_year INT,
+    total_copies INT NOT NULL,
+    available_copies INT NOT NULL,
+    CHECK (total_copies >= 0),
+    CHECK (available_copies >= 0),
+    CHECK (available_copies <= total_copies)
+);
+
+CREATE TABLE members (
+    member_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    member_name VARCHAR(120) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    phone VARCHAR(20) UNIQUE,
+    joined_on DATE DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE book_authors (
+    book_id INT REFERENCES books(book_id),
+    author_id INT REFERENCES authors(author_id),
+    PRIMARY KEY (book_id, author_id)
+);
+
+CREATE TABLE borrowings (
+    borrowing_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    book_id INT REFERENCES books(book_id),
+    member_id INT REFERENCES members(member_id),
+    borrowed_on DATE DEFAULT CURRENT_DATE,
+    due_date DATE NOT NULL,
+    returned_on DATE,
+    CHECK (due_date >= borrowed_on),
+    CHECK (returned_on IS NULL OR returned_on >= borrowed_on)
+);
+
+3. Inserting data into tables:-
+
+INSERT INTO books
+(book_id, title, isbn, category, publication_year, total_copies, available_copies)
+VALUES
+(1, 'Python Programming', '9780134670942', 'Programming', 2023, 10, 8),
+(2, 'Django for Beginners', '9781735467207', 'Programming', 2022, 8, 6),
+(3, 'Learning SQL', '9781492057611', 'Database', 2021, 12, 10),
+(4, 'Java Programming', '9780135166307', 'Programming', 2020, 7, 5),
+(5, 'Data Science Basics', '9781119242753', 'Technology', 2024, 10, 9),
+(6, 'Computer Networks', '9780132126923', 'Networking', 2019, 6, 4),
+(7, 'Machine Learning', '9780262035613', 'Artificial Intelligence', 2023, 9, 7),
+(8, 'Web Development', '9781118907443', 'Web Technology', 2022, 5, 3);
+
+INSERT INTO members
+(member_id, member_name, email, phone, joined_on)
+VALUES
+(1, 'Rahul Sharma', 'rahul@gmail.com', '9876543210', '2025-01-10'),
+(2, 'Priya Das', 'priya@gmail.com', '9876543211', '2025-02-15'),
+(3, 'Amit Kumar', 'amit@gmail.com', '9876543212', '2025-03-20'),
+(4, 'Sneha Roy', 'sneha@gmail.com', '9876543213', '2025-04-05'),
+(5, 'Arjun Singh', 'arjun@gmail.com', '9876543214', '2025-05-12'),
+(6, 'Neha Gupta', 'neha@gmail.com', '9876543215', '2025-06-18'),
+(7, 'Rohan Paul', 'rohan@gmail.com', '9876543216', '2025-07-22'),
+(8, 'Ananya Bose', 'ananya@gmail.com', '9876543217', '2025-08-30');
+
+INSERT INTO book_authors (book_id, author_id)
+VALUES
+(1, 1),
+(2, 2),
+(3, 3),
+(4, 4),
+(5, 5),
+(6, 6),
+(7, 7),
+(8, 8);
+
+INSERT INTO borrowings
+(borrowing_id, book_id, member_id, borrowed_on, due_date, returned_on)
+VALUES
+(1, 1, 1, '2026-11-01', '2026-11-15', '2026-11-10'),
+(2, 2, 2, '2026-11-03', '2026-11-17', NULL),
+(3, 3, 3, '2026-11-05', '2026-11-19', '2026-11-15'),
+(4, 4, 4, '2026-11-07', '2026-11-21', NULL),
+(5, 5, 5, '2026-11-10', '2026-11-24', NULL),
+(6, 6, 6, '2026-11-12', '2026-11-26', '2026-11-20'),
+(7, 7, 7, '2026-11-15', '2026-11-29', NULL),
+(8, 8, 8, '2026-11-18', '2026-12-02', NULL);
+
+INSERT INTO authors (author_id, author_name, country)
+VALUES
+(1, 'Robert Martin', 'United States'),
+(2, 'William S. Vincent', 'United States'),
+(3, 'Alan Beaulieu', 'United States'),
+(4, 'Herbert Schildt', 'United States'),
+(5, 'John Paul Mueller', 'United States'),
+(6, 'Andrew Ng', 'United States'),
+(7, 'Tom Mitchell', 'United States'),
+(8, 'Jon Duckett', 'United Kingdom');
+
+SELECT * FROM books;
+SELECT * FROM members;
+SELECT * FROM book_authors;
+SELECT * FROM borrowings;
+SELECT * FROM authors;
+
+
+4. Queries:-
+
+a. Books by a given author:-
+
+SELECT b.title, a.author_name
+FROM books b
+JOIN book_authors ba
+ON b.book_id = ba.book_id
+JOIN authors a
+ON ba.author_id = a.author_id
+WHERE a.author_name = 'Robert Martin';
+
+b. Members with overdue books:-
+
+SELECT DISTINCT m.member_name, m.email
+FROM members m
+JOIN borrowings br
+ON m.member_id = br.member_id
+WHERE br.due_date < CURRENT_DATE
+AND br.returned_on IS NULL;
+
+c. Top three most borrowed books:-
+
+SELECT b.title,
+       COUNT(br.borrowing_id) AS total_borrowed
+FROM books b
+JOIN borrowings br
+ON b.book_id = br.book_id
+GROUP BY b.book_id, b.title
+ORDER BY total_borrowed DESC
+LIMIT 3;
+
+d. Members who have never borrowed anything:-
+
+SELECT m.member_id, m.member_name
+FROM members m
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM borrowings br
+    WHERE br.member_id = m.member_id
+);
+
+5. Write a "borrow a book" transaction that reduces available copies:-
+BEGIN;
+
+WITH updated_book AS (
+    UPDATE books
+    SET available_copies = available_copies - 1
+    WHERE book_id = 2
+      AND available_copies > 0
+    RETURNING book_id
+)
+INSERT INTO borrowings
+(book_id, member_id, borrowed_on, due_date)
+SELECT book_id, 5, CURRENT_DATE,
+       CURRENT_DATE + 14
+FROM updated_book;
+
+COMMIT;
+
+6. Add at least one index and prove the improvement with EXPLAIN ANALYZE:-
+
+CREATE INDEX idx_borrowings_due_date
+ON borrowings(due_date);
+
+EXPLAIN ANALYZE
+SELECT *
+FROM borrowings
+WHERE due_date < CURRENT_DATE;
+
